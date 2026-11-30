@@ -279,6 +279,8 @@ impl<D: BlockSizeUser + Digest + Clone + Reset> Hash<D> {
                     |generated| generated.checked_sub(unread),
                 )
                 .expect("squeeze returned at least 2^64 bytes");
+            Digest::reset(&mut self.hasher);
+
             let mut squeeze_hasher = D::new();
             Digest::update(&mut squeeze_hasher, Self::mask_squeeze_end());
             Digest::update(&mut squeeze_hasher, &self.cv);
@@ -286,7 +288,6 @@ impl<D: BlockSizeUser + Digest + Clone + Reset> Hash<D> {
             // matching note in `squeeze`.
             Digest::update(&mut squeeze_hasher, byte_count.to_be_bytes());
             self.cv = Digest::finalize(squeeze_hasher);
-            Digest::reset(&mut self.hasher);
 
             // set the sponge state in absorb mode
             self.mode = Mode::Start;
@@ -547,6 +548,30 @@ fn squeeze_encodes_block_index_above_u32_max() {
             .finalize();
         assert_eq!(sponge.squeeze_array::<32>().as_slice(), &expected[..]);
     }
+}
+
+#[cfg(test)]
+#[test]
+#[should_panic]
+fn ratchet_rejects_squeeze_of_2_pow_64_bytes() {
+    use sha2::Sha256;
+
+    // 2^59 blocks of 32 bytes, all read: exactly 2^64 bytes.
+    let mut sponge = Hash::<Sha256>::default();
+    sponge.mode = Mode::Squeeze(1 << 59);
+    sponge.ratchet();
+}
+
+#[cfg(test)]
+#[test]
+#[should_panic]
+fn squeeze_rejects_block_index_past_u64_max() {
+    use sha2::Sha256;
+
+    let mut sponge = Hash::<Sha256>::default();
+    sponge.squeeze(&mut []);
+    sponge.mode = Mode::Squeeze(u64::MAX);
+    sponge.squeeze(&mut [0; 1]);
 }
 
 #[cfg(test)]
