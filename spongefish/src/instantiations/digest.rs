@@ -112,6 +112,9 @@ pub struct Hash<D: Digest + Clone + Reset + BlockSizeUser> {
 impl<D: BlockSizeUser + Digest + Clone + FixedOutputReset> DuplexSpongeInterface for Hash<D> {
     type U = u8;
 
+    /// # Panics
+    ///
+    /// Panics if the preceding run of consecutive squeezes returned at least 2^64 bytes.
     fn absorb(&mut self, input: &[u8]) -> &mut Self {
         self.squeeze_end();
 
@@ -125,6 +128,9 @@ impl<D: BlockSizeUser + Digest + Clone + FixedOutputReset> DuplexSpongeInterface
         self
     }
 
+    /// # Panics
+    ///
+    /// Panics if a single run of squeezes generates 2^64 digest blocks.
     fn squeeze(&mut self, mut output: &mut [u8]) -> &mut Self {
         // Enter squeezing mode. From `Absorb` we ratchet first, which lands
         // back in `Start`; from `Start` we install the squeeze prefix. Both
@@ -160,15 +166,18 @@ impl<D: BlockSizeUser + Digest + Clone + FixedOutputReset> DuplexSpongeInterface
             let Mode::Squeeze(i) = self.mode else {
                 unreachable!("squeezing mode is installed above")
             };
+            let next = i
+                .checked_add(1)
+                .expect("squeeze generated at least 2^64 digest blocks");
             let mut output_hasher_prefix = self.hasher.clone();
-            Digest::update(&mut output_hasher_prefix, (i as u64).to_be_bytes());
+            Digest::update(&mut output_hasher_prefix, i.to_be_bytes());
             let digest = output_hasher_prefix.finalize();
             // Copy the digest into the output, and store the rest for later
             let chunk_len = usize::min(output.len(), Self::DIGEST_SIZE);
             output[..chunk_len].copy_from_slice(&digest[..chunk_len]);
             self.leftovers.set(&digest[chunk_len..]);
             // Update the state
-            self.mode = Mode::Squeeze(i + 1);
+            self.mode = Mode::Squeeze(next);
             output = &mut output[chunk_len..];
         }
         self
@@ -179,13 +188,17 @@ impl<D: BlockSizeUser + Digest + Clone + FixedOutputReset> DuplexSpongeInterface
 enum Mode {
     Start,
     Absorb,
-    Squeeze(usize),
+    Squeeze(u64),
 }
 
 impl<D: BlockSizeUser + Digest + Clone + FixedOutputReset> Hash<D> {
     /// One-way state commitment (poksho-style double hash), used internally to
     /// transition from absorbing to squeezing. This is a design detail of this
     /// digest bridge, not part of the duplex sponge interface.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the preceding run of consecutive squeezes returned at least 2^64 bytes.
     pub fn ratchet(&mut self) -> &mut Self {
         // Folds an in-progress squeeze into `cv`, which resets the hasher and
         // leaves `mode` at `Start`.
@@ -249,18 +262,31 @@ impl<D: BlockSizeUser + Digest + Clone + Reset> Hash<D> {
 
     fn squeeze_end(&mut self) {
         if let Mode::Squeeze(count) = self.mode {
-            Digest::reset(&mut self.hasher);
-
             // append to the state the squeeze mask
             // with the length of the data read so far
             // and the current digest
-            let byte_count = count * Self::DIGEST_SIZE - self.leftovers.len();
+            let size = Self::DIGEST_SIZE as u64;
+            let unread = self.leftovers.len() as u64;
+            let byte_count = count
+                .checked_mul(size)
+                .map_or_else(
+                    // The last block may cross the limit while the bytes read still fit.
+                    || {
+                        (count - 1)
+                            .checked_mul(size)
+                            .and_then(|bytes| bytes.checked_add(size - unread))
+                    },
+                    |generated| generated.checked_sub(unread),
+                )
+                .expect("squeeze returned at least 2^64 bytes");
+            Digest::reset(&mut self.hasher);
+
             let mut squeeze_hasher = D::new();
             Digest::update(&mut squeeze_hasher, Self::mask_squeeze_end());
             Digest::update(&mut squeeze_hasher, &self.cv);
             // Fixed-width `u64` encoding for cross-architecture portability — see the
             // matching note in `squeeze`.
-            Digest::update(&mut squeeze_hasher, (byte_count as u64).to_be_bytes());
+            Digest::update(&mut squeeze_hasher, byte_count.to_be_bytes());
             self.cv = Digest::finalize(squeeze_hasher);
 
             // set the sponge state in absorb mode
@@ -467,6 +493,85 @@ fn zeroize_wipes_buffered_squeeze_output() {
     Zeroize::zeroize(&mut sho);
     assert!(sho.leftovers.is_empty());
     assert!(sho.cv.iter().all(|&byte| byte == 0));
+}
+
+#[cfg(test)]
+#[test]
+fn squeeze_end_encodes_large_byte_counts() {
+    use sha2::Sha256;
+
+    let mut mask = [0; 64];
+    mask[63] = 2;
+    let cv = [0x5a; 32];
+    // Each block contains 32 bytes. Leave part of the last block unread
+    // to check the byte count immediately on either side of the boundary.
+    for (blocks, unread, encoded) in [
+        (0x07ff_ffff, 0, [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xe0]),
+        (0x0800_0000, 1, [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]),
+        (0x0800_0000, 0, [0, 0, 0, 1, 0, 0, 0, 0]),
+        (0x0800_0001, 31, [0, 0, 0, 1, 0, 0, 0, 1]),
+        (1 << 59, 1, [0xff; 8]),
+    ] {
+        let mut sponge = Hash::<Sha256>::default();
+        sponge.cv.copy_from_slice(&cv);
+        sponge.mode = Mode::Squeeze(blocks);
+        sponge.leftovers.set(&[0; 32][..unread]);
+        sponge.squeeze_end();
+
+        let expected = Sha256::new()
+            .chain_update(mask)
+            .chain_update(cv)
+            .chain_update(encoded)
+            .finalize();
+        assert_eq!(sponge.cv, expected);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn squeeze_encodes_block_index_above_u32_max() {
+    use sha2::Sha256;
+
+    let mut sponge = Hash::<Sha256>::default();
+    let cv = [0x5a; 32];
+    sponge.cv.copy_from_slice(&cv);
+    sponge.squeeze(&mut []);
+    sponge.mode = Mode::Squeeze(1 << 32);
+
+    let mut mask = [0; 64];
+    mask[63] = 1;
+    for encoded in [[0, 0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 1]] {
+        let expected = Sha256::new()
+            .chain_update(mask)
+            .chain_update(cv)
+            .chain_update(encoded)
+            .finalize();
+        assert_eq!(sponge.squeeze_array::<32>().as_slice(), &expected[..]);
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[should_panic]
+fn ratchet_rejects_squeeze_of_2_pow_64_bytes() {
+    use sha2::Sha256;
+
+    // 2^59 blocks of 32 bytes, all read: exactly 2^64 bytes.
+    let mut sponge = Hash::<Sha256>::default();
+    sponge.mode = Mode::Squeeze(1 << 59);
+    sponge.ratchet();
+}
+
+#[cfg(test)]
+#[test]
+#[should_panic]
+fn squeeze_rejects_block_index_past_u64_max() {
+    use sha2::Sha256;
+
+    let mut sponge = Hash::<Sha256>::default();
+    sponge.squeeze(&mut []);
+    sponge.mode = Mode::Squeeze(u64::MAX);
+    sponge.squeeze(&mut [0; 1]);
 }
 
 #[cfg(test)]

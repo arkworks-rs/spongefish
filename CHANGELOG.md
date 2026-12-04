@@ -61,6 +61,7 @@ Summary of the work on this branch since `v0.7.4`, as recorded by `git log v0.7.
 
 ### Fixed
 
+- The digest duplex sponge now counts squeezed bytes in `u64`. Instead of wrapping, the next absorb or ratchet now panics when it would commit a squeeze run of 2^64 or more bytes.
 - Failed `Transcript::check` calls permanently reject the verifier: subsequent checks, message reads, `check_eof`, and `into_narg_string` fail even if the original error is caught. A caught failure in a nested check also rejects the enclosing check.
 - Reader and verifier batch methods reject empty reads after poisoning. Parsers returning `Ok` after a caught nested read failure are rejected at the reader boundary.
 - Rejected zero-width elements in `LengthPrefixed`.
