@@ -1,6 +1,9 @@
 [workspace]
 members = ["circuit", "derive", "pow", "spongefish"]
-resolver = "2"
+# Resolver 3 is MSRV-aware: `cargo update` (and so Renovate's lock file
+# maintenance) skips dependency versions whose `rust-version` is above the
+# workspace MSRV below, instead of locking something the `msrv` job cannot build.
+resolver = "3"
 
 [workspace.package]
 edition = "2021"
