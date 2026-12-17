@@ -8,6 +8,11 @@
       "description": "Automerge low-risk updates once CI is green: patch releases, pins, digests",
       "matchUpdateTypes": ["patch", "pin", "digest"],
       "automerge": true
+    },
+    {
+      "description": "keccak 0.2.3 raised its rust-version to 1.89, above our MSRV (1.88); drop this rule when the MSRV is raised",
+      "matchPackageNames": ["keccak"],
+      "allowedVersions": "<0.2.3"
     }
   ],
   "lockFileMaintenance": {
