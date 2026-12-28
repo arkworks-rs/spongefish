@@ -130,7 +130,8 @@ fn field_repr_size(field_type: &Type) -> TokenStream2 {
 fn from_uniform_field_expr(field_type: &Type) -> TokenStream2 {
     quote! {
         {
-            let mut field_buf = <#field_type as ::spongefish::FromUniform>::Repr::default();
+            let mut field_buf: <#field_type as ::spongefish::FromUniform>::Repr =
+                ::core::default::Default::default();
             let field_size = ::core::convert::AsMut::<[u8]>::as_mut(&mut field_buf).len();
             let start = offset;
             let end = start + field_size;
@@ -153,8 +154,11 @@ fn generate_encoding_impl(input: &DeriveInput) -> Result<TokenStream2> {
 
     let field_encodings = fields.iter().filter(|field| !field.skip).map(|field| {
         let member = &field.member;
+        let field_type = field.ty;
         quote! {
-            output.extend_from_slice(self.#member.encode().as_ref());
+            output.extend_from_slice(::core::convert::AsRef::<[u8]>::as_ref(
+                &<#field_type as ::spongefish::Encoding>::encode(&self.#member),
+            ));
         }
     });
 
@@ -165,7 +169,7 @@ fn generate_encoding_impl(input: &DeriveInput) -> Result<TokenStream2> {
         &bounded,
         &[],
         &quote! {
-            fn encode(&self) -> impl AsRef<[u8]> {
+            fn encode(&self) -> impl ::core::convert::AsRef<[u8]> {
                 // Sized up front from the struct's own width. That is only a
                 // hint — a field whose encoding is wider or narrower than
                 // its in-memory size just makes the vector grow or over-
@@ -190,7 +194,7 @@ fn generate_from_uniform_impl(input: &DeriveInput) -> Result<TokenStream2> {
     let field_inits = fields.iter().map(|field| {
         let member = &field.member;
         if field.skip {
-            return quote!(#member: Default::default(),);
+            return quote!(#member: ::core::default::Default::default(),);
         }
         let from_uniform_field = from_uniform_field_expr(field.ty);
         quote!(#member: #from_uniform_field,)
@@ -215,7 +219,7 @@ fn generate_from_uniform_impl(input: &DeriveInput) -> Result<TokenStream2> {
         quote! {
             // Keep the preimage in its wiping owner instead of copying it
             // into an unprotected array on the stack.
-            let bytes = buf.as_ref();
+            let bytes = ::core::convert::AsRef::as_ref(&buf);
             let mut offset = 0usize;
             let value = Self { #(#field_inits)* };
             assert_eq!(
@@ -252,7 +256,7 @@ fn generate_from_narg_impl(input: &DeriveInput) -> Result<TokenStream2> {
     let field_inits = fields.iter().map(|field| {
         let member = &field.member;
         if field.skip {
-            return quote!(#member: Default::default(),);
+            return quote!(#member: ::core::default::Default::default(),);
         }
         let field_type = field.ty;
         quote! {
@@ -273,7 +277,7 @@ fn generate_from_narg_impl(input: &DeriveInput) -> Result<TokenStream2> {
                 // A unit struct, or one whose every field is skipped,
                 // reads nothing at all.
                 let _ = &reader;
-                Ok(Self { #(#field_inits)* })
+                ::core::result::Result::Ok(Self { #(#field_inits)* })
             }
         },
     ))
