@@ -311,28 +311,32 @@ pub trait Transcript {
 /// those are part of the instance and the session identifier.
 ///
 /// This is partially enforced by [`FiatShamir`], which rejects implementations
-/// that are not zero-sized, so that a field is a clear compile error:
-///
-/// ```compile_fail,E0080
-/// # use spongefish::{Argument, Narg, Transcript, VerificationError, Witness};
-/// struct IP {
-///     generator: u64,   // reaches neither the sponge nor the session id
-/// }
-///
-/// impl Argument for IP {
-///     type Instance = u64;
-///     type Witness = u64;
-///     type Output = ();
-///     fn run<T: Transcript>(
-///         _transcript: &mut T,
-///         _instance: &u64,
-///         _witness: Witness<&u64>,
-///     )
-///         -> Result<(), VerificationError> { Ok(()) }
-/// }
-///
-/// let _ = Narg::verify::<IP>(b"ip", &0, &[]);
-/// ```
+/// that are not zero-sized.
+#[cfg_attr(
+    feature = "turboshake128",
+    doc = r#"
+```compile_fail,E0080
+# use spongefish::{Argument, Narg, Transcript, VerificationError, Witness};
+struct IP {
+    generator: u64,   // reaches neither the sponge nor the session id
+}
+
+impl Argument for IP {
+    type Instance = u64;
+    type Witness = u64;
+    type Output = ();
+    fn run<T: Transcript>(
+        _transcript: &mut T,
+        _instance: &u64,
+        _witness: Witness<&u64>,
+    )
+        -> Result<(), VerificationError> { Ok(()) }
+}
+
+let _ = Narg::verify::<IP>(b"ip", &0, &[]);
+```
+"#
+)]
 pub trait Argument: Sized {
     /// The instance of the interactive argument.
     type Instance: Encoding;

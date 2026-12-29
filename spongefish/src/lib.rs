@@ -239,10 +239,11 @@ pub type DefaultHash = instantiations::TurboShake128;
 /// or the identifier's raw bytes does not compile:
 ///
 /// ```compile_fail,E0308
-/// use spongefish::{Narg, ProverState};
+/// use spongefish::{DuplexSpongeInit, SessionId, VerifierState};
 ///
-/// let session_id = Narg::derive_session_id(b"example-v00");
-/// ProverState::new(session_id.as_bytes(), b"instance");
+/// fn verify<H: DuplexSpongeInit<U = u8>>(session_id: &SessionId) {
+///     VerifierState::<H>::new(session_id.as_bytes(), b"instance", &[]);
+/// }
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SessionId([u8; 32]);
