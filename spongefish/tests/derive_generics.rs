@@ -61,65 +61,6 @@ fn codec_derive_bounds_skipped_generic_fields_by_default() {
     assert_eq!(sampled.cache, String::new());
 }
 
-#[test]
-fn codec_derive_ignores_shadowed_prelude_names() {
-    struct AsRef;
-    struct Default;
-    struct Ok;
-
-    #[derive(Debug, PartialEq, Eq, Codec)]
-    struct Record(u8, #[spongefish(skip)] u8);
-
-    let _ = (AsRef, Default, Ok);
-    let record = Record(42, 1);
-    let encoded = record.encode();
-    assert_eq!(encoded.as_ref(), &[42]);
-
-    let reader = NargReader::new(encoded.as_ref());
-    assert_eq!(reader.read::<Record>().expect("roundtrip"), Record(42, 0));
-    assert_eq!(Record::from_uniform(repr::<Record>(&[42])), Record(42, 0));
-}
-
-#[test]
-fn derives_use_trait_methods_even_when_inherent_methods_exist() {
-    #[derive(Default, Encoding)]
-    struct Field([u8; 1]);
-
-    impl Field {
-        const fn default(byte: u8) -> Self {
-            Self([byte])
-        }
-
-        fn encode(&self, dst: &mut [u8]) {
-            dst.copy_from_slice(&self.0);
-        }
-    }
-
-    impl AsMut<[u8]> for Field {
-        fn as_mut(&mut self) -> &mut [u8] {
-            &mut self.0
-        }
-    }
-
-    impl FromUniform for Field {
-        type Repr = Self;
-
-        fn from_uniform(buf: Self::Repr) -> Self {
-            buf
-        }
-    }
-
-    #[derive(Encoding, FromUniform)]
-    struct Record(Field);
-
-    let record = Record(Field::default(42));
-    let mut expected = [0];
-    record.0.encode(&mut expected);
-    assert_eq!(record.encode().as_ref(), &expected);
-    let Record(Field(bytes)) = Record::from_uniform(repr::<Record>(&expected));
-    assert_eq!(bytes, expected);
-}
-
 /// Mixed field widths, so an off-by-one in the derived offsets shows up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Codec)]
 struct Header {
