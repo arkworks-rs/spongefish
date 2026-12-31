@@ -556,7 +556,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.14",
 ]
 
 [[package]]
@@ -651,7 +651,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "spongefish",
- "syn 3.0.12",
+ "syn 3.0.14",
 ]
 
 [[package]]
@@ -681,9 +681,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.12"
+version = "3.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
+checksum = "eb102dd243519ded5f695c9d8e4dcf10756668fc35e65f6ed224d41b6f616c01"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -707,7 +707,7 @@ checksum = "9123361536d497a5b4cf8fec9ff0206aeeb0279cf109811f238a64a956fa8e16"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.14",
 ]
 
 [[package]]
@@ -729,7 +729,7 @@ checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.14",
 ]
 
 [[package]]
