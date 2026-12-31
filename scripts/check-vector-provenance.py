@@ -27,11 +27,15 @@ def check() -> None:
     if {p.name for p in (spec / "vectors").glob("*.json")} != expected_files:
         raise ValueError("vendored vector inventory differs from provenance")
 
-    base = "https://raw.githubusercontent.com/mmaker/draft-irtf-cfrg-sigma-protocols"
+    local_vectors = {}
     for name, digest in provenance["files"].items():
         local = (spec / "vectors" / name).read_bytes()
         if hashlib.sha256(local).hexdigest() != digest:
             raise ValueError(f"{name}: vendored bytes differ from recorded SHA-256")
+        local_vectors[name] = local
+
+    base = "https://raw.githubusercontent.com/mmaker/draft-irtf-cfrg-sigma-protocols"
+    for name, local in local_vectors.items():
         with urlopen(f"{base}/{revision}/poc/vectors/{name}", timeout=30) as response:
             upstream = response.read()
         if upstream != local:
