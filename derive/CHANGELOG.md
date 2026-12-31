@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/arkworks-rs/spongefish/compare/spongefish-derive-v0.9.0...spongefish-derive-v0.9.1) - 2026-12-31
+
+### Fixed
+
+- *(derive)* qualify core names and trait calls in codec expansions
+
 ## [0.9.0](https://github.com/arkworks-rs/spongefish/compare/spongefish-derive-v0.8.0...spongefish-derive-v0.9.0) - 2026-11-09
 
 ### Added
